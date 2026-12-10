@@ -9438,6 +9438,13 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
            OpenSSL Engine"""
         if not elf.ELF_TOOLS:
             self.skipTest('Python elftools not available')
+
+        ossl_engines_path = TestFunctional._elf_testdir
+        try:
+            tools.run(ossl_engines_path + '/openssl-engine-supported')
+        except ValueError:
+            self.skipTest('OpenSSL does not support engines')
+
         entry_args = {
             'of-list': 'test-fdt1',
             'default-dt': 'test-fdt1',
@@ -9449,7 +9456,6 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
         self._MakeInputFile('dev.crt', data)
 
         test_subdir = os.path.join(self._indir, TEST_FDT_SUBDIR)
-        ossl_engines_path = TestFunctional._elf_testdir
         # Make OpenSSL find our dummy-rsa-engine engine
         with unittest.mock.patch.dict('os.environ',
                                       {'OPENSSL_ENGINES': ossl_engines_path}):
@@ -9510,6 +9516,17 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
             self.skipTest('Python elftools not available')
         softhsm2_util = bintool.Bintool.create('softhsm2_util')
         self._CheckBintool(softhsm2_util)
+
+        # Technically, if we get an mkimage from the distro built with engine
+        # supported, instead of building it ourselves, and there's a pkcs11
+        # engine package available for that distro, this test should pass and
+        # not be skipped. This corner case is however difficult to detect so we
+        # just skip this test for now.
+        ossl_engines_path = TestFunctional._elf_testdir
+        try:
+            tools.run(ossl_engines_path + '/openssl-engine-supported')
+        except ValueError:
+            self.skipTest('OpenSSL does not support engines')
 
         result = tools.run_result('openssl', 'engine', 'dynamic', '-c',
                                   'pkcs11', raise_on_error=False)
@@ -9585,6 +9602,17 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
             self.skipTest('Python elftools not available')
         softhsm2_util = bintool.Bintool.create('softhsm2_util')
         self._CheckBintool(softhsm2_util)
+
+        # Technically, if we get an mkimage from the distro built with engine
+        # supported, instead of building it ourselves, and there's a pkcs11
+        # engine package available for that distro, this test should pass and
+        # not be skipped. This corner case is however difficult to detect so we
+        # just skip this test for now.
+        ossl_engines_path = TestFunctional._elf_testdir
+        try:
+            tools.run(ossl_engines_path + '/openssl-engine-supported')
+        except ValueError:
+            self.skipTest('OpenSSL does not support engines')
 
         result = tools.run_result('openssl', 'engine', 'dynamic', '-c',
                                   'pkcs11', raise_on_error=False)
