@@ -11,6 +11,7 @@ import os
 import libfdt
 import os
 
+from binman import bintool
 from binman.entry import Entry, EntryArg
 from binman.etype.section import Entry_section
 from binman import elf
@@ -318,6 +319,25 @@ class Entry_fit(Entry_section):
 
     See :ref:`fdtgrep_filter` for more information.
 
+    Compressing the devicetrees
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    The generated FDT nodes follow the 'compression' property in the template.
+    If it is anything other than "none" then each devicetree is compressed
+    before it is written to the 'data' property. The supported algorithms are
+    "gzip", "bzip2", "lz4", "lzma" and "zstd". The program which loads the FIT,
+    e.g. SPL, must support the algorithm chosen.
+
+    For example this compresses each devicetree with gzip::
+
+        images {
+            @fdt-SEQ {
+                description = "fdt-NAME";
+                type = "flat_dt";
+                compression = "gzip";
+            };
+        };
+
     Generating nodes from an ELF file (split-elf)
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -551,6 +571,7 @@ class Entry_fit(Entry_section):
         if props:
             self._remove_props = props.split()
         self.mkimage = None
+        self._comp_btools = {}
         self.fdtgrep = None
         self._fit_sign = None
 
@@ -773,6 +794,38 @@ class Entry_fit(Entry_section):
         rel_path = node.path[len(self._node.path) + 1:]
         self.Raise(f"subnode '{rel_path}': {msg}")
 
+    # Map FIT compression names to bintools
+    COMP_BINTOOLS = {
+        'gzip': 'gzip',
+        'lz4': 'lz4',
+        'lzma': 'lzma_alone',
+        'bzip2': 'bzip2',
+        'zstd': 'zstd',
+    }
+
+    def _compress_data(self, node, data, algo):
+        """Compress the data for an image, as its compression property asks
+
+        Args:
+            node (Node): Generator node, for error reporting
+            data (bytes): Data to compress
+            algo (str): FIT compression type, e.g. 'gzip'
+
+        Returns:
+            bytes: Compressed data
+        """
+        name = self.COMP_BINTOOLS.get(algo)
+        if not name:
+            self._raise_subnode(node, f"Unknown compression '{algo}'")
+        btool = self._comp_btools.get(name)
+        if not btool:
+            btool = bintool.Bintool.create(name)
+            self._comp_btools[name] = btool
+        if not btool.is_present():
+            self.record_missing_bintool(btool)
+            return bytes(data)
+        return bytes(btool.compress(data))
+
     def _run_fdtgrep(self, infile, phase, outfile):
         """Run fdtgrep to create the dtb for a phase
 
@@ -936,6 +989,10 @@ class Entry_fit(Entry_section):
                                 data = tools.read_file(phase_fname)
                             else:
                                 data = tools.read_file(fname)
+                            comp = node.props.get('compression')
+                            if comp and comp.value != 'none':
+                                data = self._compress_data(node, data,
+                                                           comp.value)
                             fsw.property('data', data)
 
                         for subnode in node.subnodes:

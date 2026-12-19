@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format is
 based on `Keep a Changelog <https://keepachangelog.com/en/1.1.0/>`_ and
 the project follows `Semantic Versioning <https://semver.org/>`_.
 
+Unreleased
+----------
+
+Added
+~~~~~
+- The ``fit`` entry type honours the ``compression`` property for the FDT
+  nodes it generates, compressing each devicetree with ``gzip``, ``bzip2``,
+  ``lz4``, ``lzma`` or ``zstd``. Previously the property was copied to the
+  output but the data was left uncompressed.
+
+Fixed
+~~~~~
+- The ``nxp-imx8mcst`` and ``nxp-imx93cst`` entry types handle
+  percent-encoding in PKCS#11 URIs.
+
 0.4.0 - 2026-11-25
 ------------------
 
