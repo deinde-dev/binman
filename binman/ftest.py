@@ -7250,6 +7250,15 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
             orig = bintool.decompress(data)
             self.assertEqual(COMPRESS_DATA, orig)
 
+    def testCompUtilReproducible(self):
+        """Test that compressing the same data twice gives the same result"""
+        # Skip lzo because lzop always stores the filename and timestamp
+        for bintool in [v for k,v in self.comp_bintools.items()
+                        if k != 'lzop']:
+            self._CheckBintool(bintool)
+            self.assertEqual(bintool.compress(COMPRESS_DATA),
+                             bintool.compress(COMPRESS_DATA))
+
     def testCompUtilVersions(self):
         """Test tool version of compression algorithms"""
         for bintool in self.comp_bintools.values():

@@ -27,5 +27,6 @@ class Bintoolgzip(bintool.BintoolPacker):
         man gzip
     """
     def __init__(self, name):
-        super().__init__(name, compress_args=[],
+        # Leave out the filename and timestamp, so the output is reproducible
+        super().__init__(name, compress_args=['--no-name'],
                          version_regex=r'gzip ([0-9.]+)')

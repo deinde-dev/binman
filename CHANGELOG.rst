@@ -19,6 +19,8 @@ Fixed
 ~~~~~
 - The ``nxp-imx8mcst`` and ``nxp-imx93cst`` entry types handle
   percent-encoding in PKCS#11 URIs.
+- Data compressed with ``gzip`` no longer includes the name and timestamp of
+  binman's temporary file, so images which use it are reproducible.
 
 0.4.0 - 2026-11-25
 ------------------
