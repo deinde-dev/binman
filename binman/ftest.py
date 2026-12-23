@@ -7250,6 +7250,15 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
             orig = bintool.decompress(data)
             self.assertEqual(COMPRESS_DATA, orig)
 
+    def testCompUtilReproducible(self):
+        """Test that compressing the same data twice gives the same result"""
+        # Skip lzo because lzop always stores the filename and timestamp
+        for bintool in [v for k,v in self.comp_bintools.items()
+                        if k != 'lzop']:
+            self._CheckBintool(bintool)
+            self.assertEqual(bintool.compress(COMPRESS_DATA),
+                             bintool.compress(COMPRESS_DATA))
+
     def testCompUtilVersions(self):
         """Test tool version of compression algorithms"""
         for bintool in self.comp_bintools.values():
@@ -9006,6 +9015,67 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
 
             # Make sure the other node is gone
             self.assertIsNone(dtb.GetNode('/node/other-node'))
+
+    def _run_fit_fdt_comp(self, dts, **kwargs):
+        """Build an image with a FIT whose fdt nodes are compressed
+
+        Args:
+            dts (str): Devicetree file to process
+            kwargs: Extra arguments for _DoTestFile()
+
+        Returns:
+            str: Output on stderr
+        """
+        entry_args = {
+            'of-list': 'model1 model2',
+            'default-dt': 'model2',
+            }
+        testdir, _ = self.SetupAlternateDts()
+        with terminal.capture() as (_, stderr):
+            self._DoTestFile(dts, entry_args=entry_args,
+                             extra_indirs=[testdir], **kwargs)
+        return stderr.getvalue()
+
+    def _check_fit_fdt_comp(self, decompress):
+        """Check the fdt nodes in a FIT built by _run_fit_fdt_comp()
+
+        Args:
+            decompress (func): Function to decompress the data of a node
+        """
+        data = tools.read_file(tools.get_output_filename('image.bin'))
+        fit = fdt.Fdt.FromData(data[len(U_BOOT_DATA):-len(U_BOOT_NODTB_DATA)])
+        fit.Scan()
+
+        for seq, model in enumerate(['Model One', 'Model Two'], start=1):
+            fnode = fit.GetNode(f'/images/fdt-{seq}')
+            self.assertIsNotNone(fnode)
+            self.assertEqual('gzip', fnode.props['compression'].value)
+            dtb = fdt.Fdt.FromData(decompress(fnode.props['data'].bytes))
+            dtb.Scan()
+
+            self.assertEqual(model, dtb.GetRoot().props['model'].value)
+
+    def testFitFdtComp(self):
+        """Test a FIT with compressed fdt nodes"""
+        self._run_fit_fdt_comp('fit/fdt_comp.dts')
+        self._check_fit_fdt_comp(gzip.decompress)
+
+    def testFitFdtCompMissing(self):
+        """Test a FIT with compressed fdt nodes when the bintool is missing"""
+        err = self._run_fit_fdt_comp('fit/fdt_comp.dts',
+                                     force_missing_bintools='gzip')
+        self.assertRegex(err, "Image 'image'.*missing bintools.*: gzip")
+
+        # The devicetrees are included without compression
+        self._check_fit_fdt_comp(lambda data: data)
+
+    def testFitFdtCompBad(self):
+        """Test a FIT with an unknown compression for the fdt nodes"""
+        with self.assertRaises(ValueError) as exc:
+            self._run_fit_fdt_comp('fit/fdt_comp_bad.dts')
+        self.assertIn(
+            "Node '/binman/fit': subnode 'images/@fdt-SEQ': Unknown compression 'fred'",
+            str(exc.exception))
 
     def testMkeficapsuleMissing(self):
         """Test that binman complains if mkeficapsule is missing"""
