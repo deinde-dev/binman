@@ -121,6 +121,14 @@ TI_UNSECURE_DATA      = b'unsecuredata'
 IMX_LPDDR_IMEM_DATA   = b'qwertyuiop1234567890'
 IMX_LPDDR_DMEM_DATA   = b'asdfghjklzxcvbnm'
 
+# Blobs for the amlogic-g12a-image tests, other than the DDR firmware
+AMLOGIC_BLOBS = ['bl2.bin', 'acs.bin', 'bl30.bin', 'bl301.bin', 'bl31.img']
+AMLOGIC_DDR_FW = ['ddr4_1d.fw', 'ddr4_2d.fw', 'ddr3_1d.fw', 'piei.fw',
+                  'lpddr4_1d.fw', 'lpddr4_2d.fw', 'diag_lpddr4.fw',
+                  'aml_ddr.fw', 'lpddr3_1d.fw']
+# What the fake aml_encrypt_g12a writes as the SD-card image
+AMLOGIC_SD_DATA = tools.get_bytes(0xaa, 0x200) + b'amlogic image'
+
 # Subdirectory of the input dir to use to put test FDTs
 TEST_FDT_SUBDIR       = 'fdts'
 
@@ -6541,6 +6549,201 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
         with self.assertRaises(ValueError) as exc:
             self._DoTestFile('vendor/renesas_rcar4_sa0_size.dts')
         self.assertIn("Node '/binman/renesas-rcar4-sa0': SRAM data longer than 966656 Bytes",
+                      str(exc.exception))
+
+    def _MakeAmlogicInputs(self):
+        """Create the input files for the amlogic-g12a-image tests
+
+        Each file holds its own name, so that the tests can see where it goes
+        """
+        for fname in AMLOGIC_BLOBS + AMLOGIC_DDR_FW:
+            self._MakeInputFile(f'amlogic/{fname}', fname.encode())
+
+    def _MockAmlEncrypt(self):
+        """Mock Bintool.run_cmd() so that aml_encrypt_g12a writes fake output
+
+        Each call is recorded, along with the contents of its input file, if
+        any. The --bootmk call writes AMLOGIC_SD_DATA to the '.sd.bin' file
+
+        Returns:
+            tuple:
+                unittest.mock.patch: Patcher for Bintool.run_cmd
+                list of tuple: Each call:
+                    list of str: Arguments
+                    bytes: Contents of the input file, or None if none
+        """
+        original = bintool.Bintool.run_cmd
+        calls = []
+
+        def fake_run_cmd(self_tool, *args, binary=False):
+            if self_tool.name != 'aml_encrypt_g12a':
+                return original(self_tool, *args, binary=binary)
+            arg_list = list(args)
+            indata = None
+            if '--input' in arg_list:
+                indata = tools.read_file(
+                    arg_list[arg_list.index('--input') + 1])
+            calls.append((arg_list, indata))
+            out_fname = arg_list[arg_list.index('--output') + 1]
+            if arg_list[0] == '--bootmk':
+                tools.write_file(out_fname + '.sd.bin', AMLOGIC_SD_DATA)
+            else:
+                tools.write_file(out_fname, b'signed')
+            return ''
+
+        return (unittest.mock.patch.object(bintool.Bintool, 'run_cmd',
+                                           new=fake_run_cmd), calls)
+
+    def testAmlogicG12a(self):
+        """Test making an Amlogic G12A boot image"""
+        self._MakeAmlogicInputs()
+        patcher, calls = self._MockAmlEncrypt()
+        with patcher:
+            data = self._DoReadFile('vendor/amlogic_g12a.dts')
+        self.assertEqual(AMLOGIC_SD_DATA, data)
+
+        def pad(fname, size):
+            return fname.encode() + tools.get_bytes(0, size - len(fname))
+
+        self.assertEqual(['--bl30sig', '--bl3sig', '--bl3sig', '--bl3sig',
+                          '--bl2sig', '--bootmk'],
+                         [args[0] for args, _ in calls])
+        bl30sig, bl3sig_bl30, bl3sig_bl31, bl3sig_bl33, bl2sig, bootmk = (
+            calls)
+
+        # BL30 and BL301 are padded and joined; then the result is signed
+        # again, as a BL3x of type bl30
+        self.assertEqual(pad('bl30.bin', 0xa000) + pad('bl301.bin', 0x3400),
+                         bl30sig[1])
+        self.assertEqual(['--level', 'v3'], bl30sig[0][-2:])
+        self.assertEqual(bl30sig[0][4], bl3sig_bl30[0][2])
+        self.assertEqual(['--level', 'v3', '--type', 'bl30'],
+                         bl3sig_bl30[0][5:])
+
+        self.assertEqual(b'bl31.img', bl3sig_bl31[1])
+        self.assertEqual(['--level', 'v3', '--type', 'bl31'],
+                         bl3sig_bl31[0][5:])
+
+        self.assertEqual(U_BOOT_DATA, bl3sig_bl33[1])
+        self.assertEqual(['--level', 'v3', '--type', 'bl33', '--compress',
+                          'lz4'], bl3sig_bl33[0][5:])
+
+        # BL2 and the ACS are padded and joined; this step has no level
+        self.assertEqual(pad('bl2.bin', 0xe000) + pad('acs.bin', 0x1000),
+                         bl2sig[1])
+        self.assertNotIn('--level', bl2sig[0])
+
+        # The signed parts and the DDR firmware go into the image, in order
+        args = bootmk[0]
+        self.assertEqual(bl2sig[0][4], args[args.index('--bl2') + 1])
+        self.assertEqual(bl3sig_bl30[0][4], args[args.index('--bl30') + 1])
+        self.assertEqual(bl3sig_bl31[0][4], args[args.index('--bl31') + 1])
+        self.assertEqual(bl3sig_bl33[0][4], args[args.index('--bl33') + 1])
+        for seq, fname in enumerate(AMLOGIC_DDR_FW, 1):
+            pathname = args[args.index(f'--ddrfw{seq}') + 1]
+            self.assertEqual(f'amlogic/{fname}',
+                             os.path.relpath(pathname, self._indir))
+        self.assertEqual(['--level', 'v3'], args[-2:])
+
+    def testAmlogicG12aTooBig(self):
+        """Test an Amlogic G12A boot image with a blob which is too large"""
+        self._MakeAmlogicInputs()
+        self._MakeInputFile('amlogic/acs-big.bin', tools.get_bytes(0, 0x1001))
+        patcher, calls = self._MockAmlEncrypt()
+        with patcher, self.assertRaises(ValueError) as exc:
+            self._DoReadFile('vendor/amlogic_g12a_too_big.dts')
+        self.assertIn("Node '/binman/amlogic-g12a-image': Subnode 'acs' is "
+                      '0x1001 bytes, more than the 0x1000 allowed',
+                      str(exc.exception))
+        self.assertEqual([], calls)
+
+    def testAmlogicG12aMissing(self):
+        """Test an Amlogic G12A boot image with missing blobs"""
+        self._MakeAmlogicInputs()
+        patcher, calls = self._MockAmlEncrypt()
+        with patcher, terminal.capture() as (_, stderr):
+            self._DoTestFile('vendor/amlogic_g12a_missing.dts',
+                             allow_missing=True)
+        err = stderr.getvalue()
+        self.assertRegex(err, "Image 'image'.*missing external blobs")
+
+        # The subnode without its own missing-msg gets this entry type's help
+        self.assertIn('/binman/amlogic-g12a-image/bl301', err)
+        self.assertIn('LibreELEC collects these', err)
+        self.assertEqual([], calls)
+
+    def testAmlogicG12aFakedDdrFw(self):
+        """Test an Amlogic G12A boot image with faked DDR firmware"""
+        self._MakeAmlogicInputs()
+        patcher, calls = self._MockAmlEncrypt()
+        with patcher, terminal.capture() as (_, stderr):
+            self._DoTestFile('vendor/amlogic_g12a_faked_ddr.dts',
+                             allow_missing=True, allow_fake_blobs=True)
+        self.assertRegex(stderr.getvalue(),
+                         "Image 'image'.*faked external blobs")
+        self.assertEqual([], calls)
+
+    def testAmlogicG12aMissingTool(self):
+        """Test an Amlogic G12A boot image without the signing tool"""
+        self._MakeAmlogicInputs()
+        with terminal.capture() as (_, stderr):
+            self._DoTestFile('vendor/amlogic_g12a.dts',
+                             force_missing_bintools='aml_encrypt_g12a')
+        self.assertRegex(stderr.getvalue(),
+                         "Image 'image'.*missing bintools.*: aml_encrypt_g12a")
+
+        # The inputs are used as the contents
+        data = tools.read_file(tools.get_output_filename('u-boot-amlogic.bin'))
+        self.assertEqual(b'bl2.bin', data[:7])
+
+    def testAmlogicG12aNoSubnode(self):
+        """Test an Amlogic G12A boot image without one of its subnodes"""
+        with self.assertRaises(ValueError) as exc:
+            self._DoReadFile('vendor/amlogic_g12a_no_subnode.dts')
+        self.assertIn("Node '/binman/amlogic-g12a-image': Missing subnode "
+                      "'acs'", str(exc.exception))
+
+    def testAmlogicG12aBadDdrFw(self):
+        """Test an Amlogic G12A boot image whose DDR firmware is not a list"""
+        with self.assertRaises(ValueError) as exc:
+            self._DoReadFile('vendor/amlogic_g12a_bad_ddr.dts')
+        self.assertIn("Node '/binman/amlogic-g12a-image': Subnode 'ddr-fw' "
+                      'must be a blob-ext-list', str(exc.exception))
+
+    def testAmlogicG12aBintool(self):
+        """Test the aml_encrypt_g12a bintool's version, fetch and checks"""
+        btool = bintool.Bintool.create('aml_encrypt_g12a')
+        self.assertIsNone(btool.fetch(bintool.FETCH_BUILD))
+
+        # A download with the expected SHA-256 is accepted
+        tmpdir = tempfile.mkdtemp(prefix='binman.')
+        fname = os.path.join(tmpdir, 'aml_encrypt_g12a')
+        tools.write_file(fname, b'tool')
+        with unittest.mock.patch.object(btool, 'fetch_from_url',
+                                        return_value=(fname, tmpdir)), \
+             unittest.mock.patch('binman.btool.aml_encrypt_g12a.FETCH_SHA256',
+                                 hashlib.sha256(b'tool').hexdigest()):
+            self.assertEqual((fname, tmpdir), btool.fetch(bintool.FETCH_BIN))
+
+        # Any other download is refused and removed
+        with unittest.mock.patch.object(btool, 'fetch_from_url',
+                                        return_value=(fname, tmpdir)):
+            with self.assertRaises(ValueError) as exc:
+                btool.fetch(bintool.FETCH_BIN)
+        self.assertIn('Downloaded aml_encrypt_g12a has SHA-256',
+                      str(exc.exception))
+        self.assertFalse(os.path.exists(tmpdir))
+
+        banner = ('\n\tAMLOGIC-G12A-G12B-SIG-module : Ver-0.07 Built on Nov  1 '
+                  '2018 17:12:32\n')
+        with unittest.mock.patch.object(
+                btool, 'run_cmd_result',
+                return_value=command.CommandResult(stdout=banner)):
+            self.assertEqual('0.07', btool.version())
+
+        with self.assertRaises(ValueError) as exc:
+            btool.bootmk('out', 'bl2', 'bl30', 'bl31', 'bl33', ['ddr'])
+        self.assertIn('Expected 9 DDR-firmware files, got 1',
                       str(exc.exception))
 
     def testFitFdtOper(self):

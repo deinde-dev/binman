@@ -8,6 +8,16 @@ the project follows `Semantic Versioning <https://semver.org/>`_.
 Unreleased
 ----------
 
+Added
+~~~~~
+- The ``amlogic-g12a-image`` entry type makes the boot image for Amlogic
+  G12A, G12B and SM1 SoCs, such as the one on the Odroid-C4. It pads and
+  signs the BL2, BL30, BL31 and U-Boot with Amlogic's ``aml_encrypt_g12a``
+  tool, through a new bintool of that name, and puts them together with the
+  DDR firmware, giving the image to write to an SD card or eMMC. Binman can
+  fetch the tool from LibreELEC's amlogic-boot-fip collection, pinned to a
+  commit and checked against a known SHA-256.
+
 Fixed
 ~~~~~
 - The ``blob-ext-list`` entry type no longer fakes files which are in the

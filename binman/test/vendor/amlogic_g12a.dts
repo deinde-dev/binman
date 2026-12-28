@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-2.0+
+
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	binman {
+		amlogic-g12a-image {
+			filename = "u-boot-amlogic.bin";
+
+			bl2 {
+				type = "blob-ext";
+				filename = "amlogic/bl2.bin";
+			};
+			acs {
+				type = "blob-ext";
+				filename = "amlogic/acs.bin";
+			};
+			bl30 {
+				type = "blob-ext";
+				filename = "amlogic/bl30.bin";
+			};
+			bl301 {
+				type = "blob-ext";
+				filename = "amlogic/bl301.bin";
+			};
+			bl31 {
+				type = "blob-ext";
+				filename = "amlogic/bl31.img";
+			};
+			bl33 {
+				type = "u-boot";
+			};
+			ddr-fw {
+				type = "blob-ext-list";
+				filenames = "amlogic/ddr4_1d.fw", "amlogic/ddr4_2d.fw",
+					"amlogic/ddr3_1d.fw", "amlogic/piei.fw",
+					"amlogic/lpddr4_1d.fw", "amlogic/lpddr4_2d.fw",
+					"amlogic/diag_lpddr4.fw", "amlogic/aml_ddr.fw",
+					"amlogic/lpddr3_1d.fw";
+			};
+		};
+	};
+};

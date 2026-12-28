@@ -60,3 +60,12 @@ class Entry_blob_ext_list(Entry_blob):
 
         self.SetContents(data)
         return True
+
+    def get_pathnames(self):
+        """Get the pathnames of the blobs in the list
+
+        Returns:
+            list of str: Pathname of each blob, in order, as found in the
+                input directories (or faked)
+        """
+        return self._pathnames

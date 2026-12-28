@@ -6,6 +6,12 @@
 # When looking for a tag, Binman uses the value of 'missing-msg' for the entry,
 # the entry name or the entry type, in that order
 
+amlogic-g12a-image:
+The Amlogic boot image needs Amlogic's BL2, BL30 and BL31, its DDR firmware,
+and the board's ACS and BL301, which are built from the board vendor's U-Boot.
+See doc/board/amlogic/ in U-Boot for your board. LibreELEC collects these
+files at https://github.com/LibreELEC/amlogic-boot-fip
+
 atf-bl31:
 See the documentation for your board. You may need to build ARM Trusted
 Firmware and build with BL31=/path/to/bl31.bin

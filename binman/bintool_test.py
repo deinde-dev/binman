@@ -6,6 +6,7 @@
 """Tests for the Bintool class"""
 
 import collections
+import hashlib
 import os
 import shutil
 import sys
@@ -361,9 +362,14 @@ class TestBintool(unittest.TestCase):
         os.mkdir(dirname)
         fname = os.path.join(dirname, 'downloaded')
 
+        # aml_encrypt_g12a checks the SHA-256 of its download, so make it
+        # expect the fake one
         with unittest.mock.patch.object(tools, 'run', side_effect=fake_run), \
                 unittest.mock.patch.object(fetchbase, 'run_build',
-                                           side_effect=fake_run):
+                                           side_effect=fake_run), \
+                unittest.mock.patch(
+                    'binman.btool.aml_encrypt_g12a.FETCH_SHA256',
+                    hashlib.sha256(expected).hexdigest()):
             with unittest.mock.patch.object(tools, 'download',
                                             side_effect=handle_download):
                 with terminal.capture() as _:
