@@ -37,9 +37,12 @@ class Entry_blob_ext_list(Entry_blob):
         missing = False
         pathnames = []
         for fname in self._filenames:
-            fname = self.check_fake_fname(fname)
-            pathname = self.find_input_file(
-                fname, self.external and self.section.GetAllowMissing())
+            # Only fake a file which is not in the input directories
+            pathname = tools.get_input_filename(fname, True)
+            if not pathname:
+                fname = self.check_fake_fname(fname)
+                pathname = self.find_input_file(
+                    fname, self.external and self.section.GetAllowMissing())
             # Allow the file to be missing
             if not pathname:
                 missing = True
@@ -57,3 +60,12 @@ class Entry_blob_ext_list(Entry_blob):
 
         self.SetContents(data)
         return True
+
+    def get_pathnames(self):
+        """Get the pathnames of the blobs in the list
+
+        Returns:
+            list of str: Pathname of each blob, in order, as found in the
+                input directories (or faked)
+        """
+        return self._pathnames
