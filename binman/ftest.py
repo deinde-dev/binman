@@ -6149,6 +6149,12 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
                                    allow_fake_blobs=False)
         self.assertEqual(REFCODE_DATA + FSP_M_DATA, data[0])
 
+    def testExtblobListNotFaked(self):
+        """Test that files in a blob list which exist are not faked"""
+        data = self._DoReadFileDtb('blob/ext_list.dts',
+                                   allow_fake_blobs=True)
+        self.assertEqual(REFCODE_DATA + FSP_M_DATA, data[0])
+
     def testExtblobListMissing(self):
         """Test an image with a missing external blob"""
         with self.assertRaises(ValueError) as e:

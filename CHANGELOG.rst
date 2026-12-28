@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format is
 based on `Keep a Changelog <https://keepachangelog.com/en/1.1.0/>`_ and
 the project follows `Semantic Versioning <https://semver.org/>`_.
 
+Unreleased
+----------
+
+Fixed
+~~~~~
+- The ``blob-ext-list`` entry type no longer fakes files which are in the
+  input directories when ``--fake-ext-blobs`` is given. It looked for each
+  file in the current directory, rather than the input directories, so it
+  faked any file given with a relative path.
+
 0.5.0 - 2026-12-23
 ------------------
 
